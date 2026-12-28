@@ -1,5 +1,7 @@
 import asyncio
+import math
 from os import popen
+import json
 from typing import AsyncIterator, ClassVar, TextIO
 from pydantic import BaseModel, ConfigDict
 from ollama import AsyncClient, GenerateResponse,  ProcessResponse,  chat, ChatResponse
@@ -49,43 +51,34 @@ class OllamaWrapper(BaseModel):
             cmd="curl 0.0.0.0:11434/api/tags"
         ).readlines()
         response_objs : list[Model] = list()
-        for line in models_raw[1:]:
-            split_line = line.split()
-            # Need to concatenate some fields which are made up of multiple strings !
-            split_line = [*split_line[:2],split_line[2]+split_line[3], " ".join(split_line[4:])]
-            print("ON LOOP")
-            print(f"\
-                    name=    {split_line[0]},\
-                    id =     {split_line[1]},\
-                    size=    {split_line[2]},\
-                    modified={split_line[3]}\
-            ")
+        models_json = json.loads(models_raw[0])
+        for model in models_json["models"]:
             response_objs.append(
                 Model(
-                    name=split_line[0],
-                    id = split_line[1],
-                    size= split_line[2],
-                    modified=split_line[3]
+                    name=model["name"],
+                    id = model["digest"],
+                    size= f"{round(number=model["size"]/(math.pow(10,9)), ndigits=1)}GB",
+                    modified=model["modified_at"]
                 )
             )
         cls.models = response_objs
+        return cls.models
 
     async def get_models(self) -> list[Model]:
         models: list[Model]
         try:
-            models = OllamaWrapper.models
+            return OllamaWrapper.__get_models()
         except Exception as e:
             print(e)
-            OllamaWrapper.__get_models()
-            models = OllamaWrapper.models
-        return models
+
     async def pull_models(self, model_list: list[str]):
         for model in model_list:
             await self.ollama_client.pull(model)
+
     async def get_running_models(self):
         response: ProcessResponse
         response = await self.ollama_client.ps()
-        print(response)
+        return response
 
     async def stream_response(self, prompt: str, agent: str):
         response_stream: AsyncIterator[GenerateResponse] = await self.ollama_client.generate(
