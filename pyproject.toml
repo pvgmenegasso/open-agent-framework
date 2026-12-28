@@ -1,0 +1,21 @@
+[project]
+name = "open-agent-framework"
+version = "0.1.0"
+description = "Agentic framework built with fastapi for quick agentic ai work"
+readme = "README.md"
+authors = [
+    { name = "pvgmenegasso", email = "" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi[standard]>=0.169.1",
+    "ollama>=0.6.5",
+    "uvicorn>=0.58.0",
+]
+
+[project.scripts]
+open-agent-framework = "open-agent-framework:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"

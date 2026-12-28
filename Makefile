@@ -1,30 +1,18 @@
 include make/*.mk
-.PHONY: clean rebuild
+.PHONY: clean all compose.dev.yaml compose.yaml
 
 
-PATHPROD := Containerfile
-PATHDEV  := dev.Containerfile
+CONTAINERFILE := Containerfile
 VERSION_FILE := version
 
-# Read version or start at 0
-CURRENT_VERSION := $(shell [ -f $(VERSION_FILE) ] && cat $(VERSION_FILE) || echo 0)
-# Increment for next build
-NEXT_VERSION := $(shell expr $(CURRENT_VERSION) + 1)
+all: compose.dev.yaml
 
-all: rebuild
-
-version:
-	echo $(NEXT_VERSION) > $(VERSION_FILE)
-
-
-compose.yaml: ${PATHDEV} ${PATHPROD}
+compose.dev.yaml:
+	podman compose -f compose.dev.yaml up
+compose.yaml: ${CONTAINERFILE}
 	podman compose up -d
 	podman compose logs -f
 
-${PATHDEV} ${PATHPROD}: version
-	podman build -t ${CURRENT_VERSION} -f $@
-
 clean:
-	rm version
-
-rebuild: ${PATHDEV}
+	podman compose down
+	podman compose rm

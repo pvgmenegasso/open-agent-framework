@@ -1,0 +1,23 @@
+name: open-agent-framework
+
+services:
+  dev:
+    image: localhost/open-agent-framework_backend
+    build:
+      dockerfile: ./Containerfile
+      context: .
+      tags:
+        - latest
+    network_mode: "pasta:-T,11434"
+    ports:
+      - "127.0.0.1:9999:9999"
+    watch:
+      - action: sync
+        path: .
+        target: /src/open_agent_framework
+        ignore: .venv/
+
+      - action: rebuild
+        path: ./pyproject.toml
+    environment:
+      - UVICORN_RELOAD=true

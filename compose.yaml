@@ -7,4 +7,7 @@ services:
       dockerfile: ./Containerfile
       context: .
       tags:
-        - LATEST
+        - latest
+    network_mode: "pasta:-T,11434"
+    ports:
+      - "127.0.0.1:9999:9999"

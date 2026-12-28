@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.concurrency import asynccontextmanager
 from ollama import ChatResponse, GenerateResponse
 
-from client.ollama_client import OllamaWrapper
+from open_agent_framework.client.ollama_client import OllamaWrapper
 
 local_ollama: OllamaWrapper = OllamaWrapper()
 

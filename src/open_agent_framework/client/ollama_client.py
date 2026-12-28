@@ -3,7 +3,7 @@ from os import popen
 from typing import AsyncIterator, ClassVar, TextIO
 from pydantic import BaseModel, ConfigDict
 from ollama import AsyncClient, GenerateResponse,  ProcessResponse,  chat, ChatResponse
-from client.model import Model
+from open_agent_framework.client.model import Model
 
 
 
@@ -21,10 +21,6 @@ class OllamaWrapper(BaseModel):
         try:
             if await cls.__is_running():
                 return
-            await asyncio.create_subprocess_shell(
-                "ollama serve",
-                stdout=cls.output
-            )
             # wait briefly for server to come up
             for _ in range(10):
                 await asyncio.sleep(0.5)
@@ -50,13 +46,20 @@ class OllamaWrapper(BaseModel):
     @classmethod
     def __get_models(cls):
         models_raw = popen(
-            cmd="ollama list"
+            cmd="curl 0.0.0.0:11434/api/tags"
         ).readlines()
         response_objs : list[Model] = list()
         for line in models_raw[1:]:
             split_line = line.split()
             # Need to concatenate some fields which are made up of multiple strings !
             split_line = [*split_line[:2],split_line[2]+split_line[3], " ".join(split_line[4:])]
+            print("ON LOOP")
+            print(f"\
+                    name=    {split_line[0]},\
+                    id =     {split_line[1]},\
+                    size=    {split_line[2]},\
+                    modified={split_line[3]}\
+            ")
             response_objs.append(
                 Model(
                     name=split_line[0],

@@ -10,7 +10,7 @@ uv/install.sh: uv
 	chmod +x uv/install.sh
 
 /usr/bin/uv: uv/install.sh
-	$(shell uv/install.sh)
+	$(shell "uv/install.sh || true")
 
 clean:
 	rm -rf uv
