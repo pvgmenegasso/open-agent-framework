@@ -1,6 +1,7 @@
 FROM python:3.14-slim as base
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 COPY src /home
+COPY agents_config.json /home/src/open_agent_framework
 COPY pyproject.toml /home
 COPY uv.lock /home 
 RUN cd /home && \

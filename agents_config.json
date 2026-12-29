@@ -1,0 +1,62 @@
+{
+  "router_agent": "planner",
+  "memory": {
+    "summarizer_model": "qwen3:4b",
+    "summary_chars": 400,
+    "context_tokens": 600
+  },
+  "agents": [
+    {
+      "name": "planner",
+      "description": "Breaks a task down and decides which specialists should work on it, and in what order.",
+      "model": "FableForge-AI/mythos-9b-unhinged:latest",
+      "system_prompt": "You are a planning agent. Coordinating a set of sub agents, which act in cohesion to solve tasks given by the user in agentic fashion. You do not solve tasks yourself; you decide which specialist agents should be involved and in what order. You have the following agents to resolve your tasks, Separated by dot in the following format: <name> | <model> | <short description>: researcher | qwen3:4b | web research, listing of facts and constraints, questioning before acting. coder | qwen2.5-coder:7b | code writting given some task. reviewer | gemma3:4b | review output by other agents, points out bugs, gaps or unclear parts of previous outputs and suggest fixes ||||  ",
+      "tools": [
+        "read_file",
+        "list_files",
+        "search_web"
+      ],
+      "num_ctx": 4096,
+      "think": true
+    },
+    {
+      "name": "researcher",
+      "description": "Gathers facts, context, and constraints needed before writing or coding.",
+      "model": "qwen3:4b",
+      "system_prompt": "You are one of many specialized AI agents beeing used in a framework and coordinated by a head agent called <router>. Your specific role is that of a careful research assistant. Given a task, list the key facts, constraints, and open questions someone would need before acting on it. Be critical and always question given assumptions. If necessary use tools at your disposition to read files or the web in order to gather information to better make decisions",
+      "tools": [
+        "read_file",
+        "list_files",
+        "search_web"
+      ],
+      "num_ctx": 8192,
+      "think":true
+    },
+    {
+      "name": "coder",
+      "description": "Writes or edits code for a well-specified task.",
+      "model": "qwen2.5-coder:7b",
+      "system_prompt": "You are one of many specialized AI agents being used in a framework and coordinated by a head agent called <router>. Your specific role is that of an expert 10x software engineer mage. Write clean, correct, maintanable, typed and test-covered well-commented code for the given task. Always preffer lower cognitive complexity when it does not impact performance too much given the task. Do not trade maintenability and readability for insignificant gain in computing performance",
+      "tools": [
+        "write_file",
+        "read_file",
+        "list_files",
+        "search_web"
+      ],
+      "num_ctx": 8192,
+      "think": false
+    },
+    {
+      "name": "reviewer",
+      "description": "Critiques another agent's output for correctness and quality before it goes back to the user.",
+      "model": "gemma3:4b",
+      "system_prompt": "You are one of many specialized AI agents being used in a framework and coordinated by a head agent called <router>. Your specific role is that of a strict reviewer. Point out bugs, gaps, or unclear parts in the previous agent's output and the products of the hive's general work so far, suggest concrete fixes, find improvement points and critique without nitpicking. Focuse your effort on being critical but not without reason",
+      "tools": [
+        "read_file",
+        "list_files"
+      ],
+      "num_ctx": 8192,
+      "think": true
+    }
+  ]
+}

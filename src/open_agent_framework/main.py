@@ -1,21 +1,30 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends
+import logging
 from fastapi.concurrency import asynccontextmanager
 from ollama import ChatResponse, GenerateResponse
 
 from open_agent_framework.client.ollama_client import OllamaWrapper
+from open_agent_framework.routes.task import task_router
+from open_agent_framework.harness.maestro import Maestro
+
+AGENTS_CONFIG = "agents_config.json"
 
 local_ollama: OllamaWrapper = OllamaWrapper()
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await local_ollama.ensure_running()
-    # Load the ML model
-    await local_ollama.pull_models(
-        ["deepseek-r1"]
-    )
+    # Initialize maestro
+    app.state.maestro = await Maestro.from_config(local_ollama, AGENTS_CONFIG)
     yield
 
+
 app = FastAPI(lifespan=lifespan)
+
+app.include_router(task_router)
 
 @app.post("/chat")
 async def chat_with_model(prompt: str, agent: str):

@@ -4,10 +4,13 @@ from os import popen
 import json
 from typing import AsyncIterator, ClassVar, TextIO
 from pydantic import BaseModel, ConfigDict
-from ollama import AsyncClient, GenerateResponse,  ProcessResponse,  chat, ChatResponse
-from open_agent_framework.client.model import Model
+from ollama import AsyncClient, GenerateResponse,  ProcessResponse,  chat, ChatResponse, ProgressResponse
+from open_agent_framework.harness.model import Model
+import logging
+logger = logging.getLogger(__name__)
 
-
+def to_gb(bytes: int) -> float:
+    return round(bytes/math.pow(10,9), ndigits=1)
 
 class OllamaWrapper(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
@@ -46,14 +49,15 @@ class OllamaWrapper(BaseModel):
         finally:
             return is_running
     @classmethod
-    def __get_models(cls):
+    def __get_models(cls):  
         models_raw = popen(
             cmd="curl 0.0.0.0:11434/api/tags"
         ).readlines()
         response_objs : list[Model] = list()
-        models_json = json.loads(models_raw[0])
-        for model in models_json["models"]:
-            response_objs.append(
+        try:
+            models_json = json.loads(models_raw[0])
+            for model in models_json["models"]:
+                response_objs.append(
                 Model(
                     name=model["name"],
                     id = model["digest"],
@@ -61,6 +65,8 @@ class OllamaWrapper(BaseModel):
                     modified=model["modified_at"]
                 )
             )
+        except Exception as e:
+            raise RuntimeError(f"Ollama backend not started {e.with_traceback()}")
         cls.models = response_objs
         return cls.models
 
@@ -71,9 +77,16 @@ class OllamaWrapper(BaseModel):
         except Exception as e:
             print(e)
 
+    async def _pull(self, model: str):
+        last_completed: int | None = None
+        async for progress in await self.ollama_client.pull(model, stream=True):
+            if progress.completed is not None and progress.total is not None:
+                if last_completed is None or last_completed != to_gb(progress.completed):
+                    logger.info(f"{model} --> {progress.status} | {to_gb(progress.completed)}/{to_gb(progress.total)}GB")
+                    last_completed = to_gb(progress.completed)
+
     async def pull_models(self, model_list: list[str]):
-        for model in model_list:
-            await self.ollama_client.pull(model)
+        await asyncio.gather(*(self._pull(m) for m in set(model_list)))
 
     async def get_running_models(self):
         response: ProcessResponse
@@ -88,7 +101,6 @@ class OllamaWrapper(BaseModel):
         )
         async for response in response_stream:
             yield response
-
 
     async def generate_chat_response(self, prompt: str, agent:  str) -> ChatResponse:
         current_models  = await self.get_models()
