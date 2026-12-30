@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends
+from fastapi import FastAPI
 import logging
 from fastapi.concurrency import asynccontextmanager
 from ollama import ChatResponse, GenerateResponse
@@ -12,7 +12,7 @@ AGENTS_CONFIG = "agents_config.json"
 local_ollama: OllamaWrapper = OllamaWrapper()
 
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -47,11 +47,14 @@ async def stream_chat_with_model(prompt: str, agent: str):
 
 @app.get("/models")
 async def get_models():
-    return await local_ollama.get_models()
+    return await local_ollama.get_models()  
 
 async def chat_streamer(prompt: str, agent: str) -> list[GenerateResponse]:
     stream = local_ollama.stream_response(
-        prompt=prompt,
+        messages={
+            'role' : 'user',
+            'content': prompt
+        },
         agent=agent
     )
     output: list[GenerateResponse] = list()

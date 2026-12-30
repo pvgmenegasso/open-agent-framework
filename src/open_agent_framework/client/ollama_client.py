@@ -1,13 +1,15 @@
+from open_agent_framework.harness.agents import AgentSpec
+from open_agent_framework.harness.workflow import ChatHistory
 import asyncio
 import math
 from os import popen
 import json
-from typing import AsyncIterator, ClassVar, TextIO
+from typing import ClassVar, TextIO
 from pydantic import BaseModel, ConfigDict
-from ollama import AsyncClient, GenerateResponse,  ProcessResponse,  chat, ChatResponse, ProgressResponse
+from ollama import AsyncClient, ProcessResponse,  chat, ChatResponse
 from open_agent_framework.harness.model import Model
 import logging
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
 
 def to_gb(bytes: int) -> float:
     return round(bytes/math.pow(10,9), ndigits=1)
@@ -46,8 +48,8 @@ class OllamaWrapper(BaseModel):
         except Exception as exc:
             print(exc)
             is_running = False
-        finally:
-            return is_running
+
+        return is_running
     @classmethod
     def __get_models(cls):  
         models_raw = popen(
@@ -93,14 +95,23 @@ class OllamaWrapper(BaseModel):
         response = await self.ollama_client.ps()
         return response
 
-    async def stream_response(self, prompt: str, agent: str):
-        response_stream: AsyncIterator[GenerateResponse] = await self.ollama_client.generate(
-            model=agent,
-            prompt=prompt,
-            stream=True
+    async def stream_response(
+        self, 
+        messages: ChatHistory, 
+        agent: AgentSpec, 
+        think: bool = True,
+        format: BaseModel | None = None):
+        response_stream = await self.ollama_client.chat(
+            model=agent.model,
+            messages=messages,
+            format=format,
+            think=think,
+            stream=True,
+            options={"num_ctx" : agent.num_ctx}
         )
-        async for response in response_stream:
-            yield response
+        async for chunk in response_stream:
+            logger.info(chunk.message.content) if chunk.message.content != "" else None
+            yield chunk
 
     async def generate_chat_response(self, prompt: str, agent:  str) -> ChatResponse:
         current_models  = await self.get_models()

@@ -1,11 +1,11 @@
+from fastapi.exceptions import HTTPException
 import logging
-from fastapi import APIRouter, Depends, Request
-from typing import Annotated
+from fastapi import APIRouter, Request
 from open_agent_framework.client.request_models import TaskRequest
-from open_agent_framework.harness.maestro import Maestro
+
 
 task_router = APIRouter(prefix="/task")
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
 
 @task_router.post("/run")
 async def maestro_run(body: TaskRequest, request: Request):
