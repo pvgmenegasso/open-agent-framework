@@ -8,7 +8,7 @@ class AgentSpec:
     model: str
     system_prompt: str = ""
     tools: list[str] = field(default_factory=list)
-    num_ctx: int = BUCKETS[0]  # default context bucket for this role
+    num_ctx: int | None = None  # default context bucket for this role
     think: bool | None = None  # thinking mode; None = model default
 
     def router_format(self) -> str:

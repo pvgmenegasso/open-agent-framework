@@ -1,12 +1,13 @@
+from typing_extensions import Mapping
 from open_agent_framework.harness.agents import AgentSpec
 from open_agent_framework.harness.workflow import ChatHistory
 import asyncio
 import math
 from os import popen
 import json
-from typing import ClassVar, TextIO
+from typing import ClassVar, TextIO, Any
 from pydantic import BaseModel, ConfigDict
-from ollama import AsyncClient, ProcessResponse,  chat, ChatResponse
+from ollama import AsyncClient, ProcessResponse,  chat, ChatResponse, Options
 from open_agent_framework.harness.model import Model
 import logging
 logger: logging.Logger = logging.getLogger(__name__)
@@ -101,13 +102,21 @@ class OllamaWrapper(BaseModel):
         agent: AgentSpec, 
         think: bool = True,
         format: BaseModel | None = None):
+
+        options: None | Options = None
+
+        if agent.num_ctx is not None:
+            options = Options(
+                num_ctx=agent.num_ctx
+            )
+            
         response_stream = await self.ollama_client.chat(
             model=agent.model,
             messages=messages,
             format=format,
             think=think,
             stream=True,
-            options={"num_ctx" : agent.num_ctx}
+            options=options
         )
         async for chunk in response_stream:
             logger.info(chunk.message.content) if chunk.message.content != "" else None
