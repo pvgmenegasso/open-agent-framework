@@ -2,12 +2,11 @@ name: open-agent-framework
 
 services:
   dev:
-    image: localhost/open-agent-framework_backend
     build:
       dockerfile: ./Containerfile
       context: .
       tags:
-        - latest
+        - localhost/open-agent-framework_backend:latest
     network_mode: "pasta:-T,11434"
     ports:
       - "127.0.0.1:9999:9999"
