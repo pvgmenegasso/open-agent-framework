@@ -1,8 +1,12 @@
-from open_agent_framework.harness.workflow import Task, Workflow, ChatHistory
+from ollama._types import Message
+from typing import Any
+from typing import Callable
+from open_agent_framework.harness.workflow import Task, Workflow, ChatHistory, Step
+from open_agent_framework.harness.tools import Tools
 from pathlib import Path
 import json
 import logging
-from open_agent_framework.harness.agents import AgentSpec
+from open_agent_framework.harness.agents import AgentSpec, Rooster
 from open_agent_framework.client.ollama_client import OllamaWrapper
 from typing import Literal
 
@@ -15,6 +19,7 @@ maestro_system_prompt: str = """You are a planning agent. Coordinating a set of 
 Example step: {{"agent": "researcher", "prompt": "Find an easy cupcake recipe."}}
 You have the following agents to resolve your tasks, Separated by dot in the following format: <name> | <model> | <short description> | <tools>
 {agents}
+You answer only with a Task object
 """
 
 # maestro_system_prompt = """You are a planner. You do not solve tasks yourself.
@@ -35,13 +40,11 @@ class Maestro:
     def __init__(
         self,
         ollama: OllamaWrapper,
-        agents: list[AgentSpec],
-        router_agent: AgentSpec,
+        rooster: Rooster,
         history: ChatHistory = list()
     ):
         self._ollama: OllamaWrapper = ollama
-        self._agents: list[AgentSpec] = agents
-        self._router_agent = router_agent
+        self._rooster: Rooster = rooster
         self._history: ChatHistory = history
 
     @classmethod
@@ -51,38 +54,69 @@ class Maestro:
         path: str
     ) -> Maestro:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
-        agents: dict[str, AgentSpec] = {properties["name"]: AgentSpec(**properties) for properties in data["agents"]}
-
+        agents: list[AgentSpec] = [AgentSpec(**agent_data) for agent_data in data["agents"]]
+        rooster = Rooster(
+            agents=agents,
+            router_agent=data.get("router_agent"),
+            summarizer=data.get("summarizer")
+        )
         # Check if models exist
         models =  await ollama.get_models()
         missing_models: list[str] = list()
-        for agent in agents.items():
-            if agent[1].model not in [model.name for model in models]:
-                missing_models.append(agent[1].model)
+        for agent in rooster.values():
+            if agent.model not in [model.name for model in models]:
+                missing_models.append(agent.model)
                 # Watn model not found
-                logger.warn(f"{agent[1].model} not found, will mark for pull")
+                logger.warn(f"{agent.model} not found, will mark for pull")
+        if len(missing_models) > 0:
             try:
                 await ollama.pull_models(set(missing_models))
             except:
                 raise ValueError(f"Model {agent.model} not available")
 
         logger.info("Loaded config")
-        router_agent: AgentSpec = agents.pop(data.get("router_agent"))
-        router_agent.system_prompt = maestro_system_prompt
-        maestro = cls(ollama, agents.values(), router_agent)
+        rooster.router_agent.system_prompt = maestro_system_prompt
+        # Maestro has no tools
+        rooster.router_agent.tools = list()
+        maestro = cls(
+            ollama=ollama, 
+            rooster=rooster
+        )
         logger.info(maestro)
+
+        validate = [await ollama.validate_config(model) for model in maestro._rooster.values()]
+        logger.info(validate)
+        if False in validate:
+            raise RuntimeError("Wrong spec")
+
         return maestro
 
-    async def init_task(self, task: str, think: bool) -> Task:
-        logger.info("")
-        logger.info("="*30)
-        logger.info("SYSTEM PROMPT")
-        system_prompt: str = self._router_agent.system_prompt.format(agents=AgentSpec.spec_for_router(self._agents))
-        logger.info(system_prompt)
-        logger.info("USER PROMPT:")
-        logger.info(task)
-        logger.info("="*30)
-        logger.info("")
+    def __str__(self) -> str:
+        return f"""
+            OLLAMA: {self._ollama}
+            ROOSTER: {self._rooster}
+            HISTORY: {self._history}
+        """
+
+    async def maestro_prompt(self, messages: ChatHistory) -> Task:
+
+        response_content: Message = await self._ollama.prompt_model(
+            agent=self._rooster.router_agent,
+            summarizer=self._rooster.summarizer,
+            messages=messages,
+            format=Task.model_json_schema()
+        )
+
+        logger.info(response_content.content)
+
+        self._history = messages
+
+        return Task.model_validate_json(response_content.content)
+        
+    async def init_task(self, task: str) -> Task:
+        system_prompt: str = self._rooster.router_agent.system_prompt.format(
+            agents=self._rooster.spec_for_router()
+        )
         messages: ChatHistory = [
             {
                 'role': 'system',
@@ -93,69 +127,81 @@ class Maestro:
                 'content': task
             }
         ]
-        response_content = ""
-        async for chunk in self._ollama.stream_response(
-            agent=self._router_agent,
-            messages=messages,
-            format=Task.model_json_schema(),
-            think=think
-        ):
-            response_content += chunk.message.content or ""
 
-        messages.append(
-            {
-                'role' : 'assistant',
-                'content': response_content
-            }
-        )
+        return await self.maestro_prompt(messages=messages)
 
-        self._history = messages
-
-        output_task: Task = Task.model_validate_json(response_content)
-
-        logger.info(output_task)
-
-        return output_task
-
-        # if response.message.tool_calls:
-        #     # There may be multiple tool calls in the response
-        #     # Add the assistant message with tool calls to the conversation
-        #     messages.append(response.message)
-
-        #     for tool in response.message.tool_calls:
-        #     # Ensure the function is available, and then call it
-        #     if function_to_call := available_functions.get(tool.function.name):
-        #         print('Calling function:', tool.function.name)
-        #         print('Arguments:', tool.function.arguments)
-        #         output = function_to_call(**tool.function.arguments)
-        #         print('Function output:', output)
-        #     else:
-        #         print('Function', tool.function.name, 'not found')
-        #         output = 'Function not found'
-
-        #     # Add each tool result as a separate message
-        #     messages.append({'role': 'tool', 'content': str(output), 'tool_name': tool.function.name})
-
-        #     # Get final response from model with all tool call results
-        #     final_response = await client.chat('llama3.1', messages=messages)
-        #     print('Final response:', final_response.message.content)
-
-        # else:
-        #     print('No tool calls returned from model')
-
-    async def init_workflow(self, task: str, think: bool) -> Workflow:
-        first_task = await self.init_task(task=task, think=think)
+    async def init_workflow(self, task: str) -> Workflow:
+        first_task: Task = await self.init_task(task=task)
         return Workflow(
             initial_prompt=task,
             tasks=[first_task],
-            agents_history=[self._router_agent.name],
+            agents_history=[self._rooster.router_agent.name],
         )
-    
-    async def run_task(
+
+    async def run_step(self, step: Step) -> ChatHistory:
+        response_content = ""
+        response_tools = ""
+        
+        agent: AgentSpec = self._rooster[step.agent]
+        
+        system_prompt: str = agent.system_prompt
+
+        messages: ChatHistory = [
+            {
+                'role' : 'system',
+                'content' : system_prompt
+            },
+            {
+                'role'  : 'user',
+                'content' : step.prompt
+            }
+        ]
+
+        response = await self._ollama.stream_response(
+            agent=agent,
+            messages=messages
+        )
+        
+        # Add the assistant message with tool calls to the conversation
+        messages.append(response.message)
+
+        if response.message.tool_calls:
+            
+            tools: dict[str, Callable[[str], str]] = {tool.__name__ : tool for tool in Tools.tool_list}
+            logger.info(tools)
+
+            # There may be multiple tool calls in the response
+            for tool in response.message.tool_calls:
+                # Ensure the function is available, and then call it
+                
+                if function_to_call := tools[tool.function.name]:
+                    logger.info('Calling function:', tool.function.name)
+                    logger.info('Arguments:', tool.function.arguments)
+                    output: str = function_to_call(**tool.function.arguments)
+                    logger.info('Function output:', output)
+                else:
+                    logger.info('Function', tool.function.name, 'not found')
+                    output = 'Function not found'
+
+                # Add each tool result as a separate message
+                messages.append({'role': 'tool', 'content': str(output), 'tool_name': tool.function.name})
+
+        return messages
+
+    async def run_task(self, task: Task): 
+        has_plan: bool = True if len(task.plan) > 0 else False
+        while has_plan:
+            step: Step = task.plan.pop()
+            self._history += await self.run_step(step)
+            task = self.maestro_prompt(
+                messages=self._history
+            )
+            has_plan = True if len(task.plan) > 0 else False
+
+    async def run_workflow(
         self,
         task: str,
         id: str,
-        think: bool = True,
         agents: list[str] | None = None
     ):
         if agents is not None:
@@ -166,9 +212,12 @@ class Maestro:
         stopped: Literal['Done', 'all requested agents ran'] = "all requested agents ran" if agents is not None else "Done"
 
         workflow: Workflow = await self.init_workflow(
-            task=task,
-            think=think
+            task=task
         )
+
+        for task in workflow.tasks:
+            await self.run_task(task)
+
 
         # for i in range(limit):
         #     name: str | None
@@ -196,6 +245,6 @@ class Maestro:
             "session_id": "DUMY",
             "chosen_order": [plan.agent for plan in workflow.tasks[0].plan],
             "steps": [plan for plan in workflow.tasks[0].plan],
-            "final_output": workflow.tasks[0].initial_reasoning,
+            "final_output": self._history,
             "stopped": stopped,
         }

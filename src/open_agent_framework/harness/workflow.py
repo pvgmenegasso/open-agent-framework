@@ -21,7 +21,7 @@ class Task(BaseModel):
     of steps, which is the plan to execute the task
     """
     initial_reasoning: str
-    plan: list[Step] = Field(default_factory=list)
+    plan: list[Step] 
 
 class Step(BaseModel):
     """ A step is one part of a task execution. each step corresponds to an

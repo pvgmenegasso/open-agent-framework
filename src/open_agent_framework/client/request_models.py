@@ -15,5 +15,3 @@ class TaskRequest(BaseModel):
     id: str = DEFAULT_TASK_ID
     # Skip the router and run exactly these agents, in order.
     agents: list[str] | None = None
-    # Override agents' thinking mode: one value for all, or {"agent": bool}.
-    think: bool | dict[str, bool] | None = None

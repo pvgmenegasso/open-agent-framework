@@ -15,11 +15,10 @@ async def maestro_run(body: TaskRequest, request: Request):
     """
     logger.info("run_task task=%r session=%s agents=%s", body.task, body.id, body.agents)
     try:
-        return await request.app.state.maestro.run_task(
+        return await request.app.state.maestro.run_workflow(
             task=body.task, 
             id=body.id, 
-            agents=body.agents, 
-            think=body.think
+            agents=body.agents
         )
     except ValueError as exc:  # unknown agent name etc.
         raise HTTPException(status_code=400, detail=str(exc)) from exc
