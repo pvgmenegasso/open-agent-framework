@@ -10,6 +10,7 @@ requires-python = ">=3.14"
 dependencies = [
     "fastapi[standard]>=0.169.1",
     "ollama>=0.6.5",
+    "pytest>=9.2.0",
     "uvicorn>=0.58.0",
 ]
 
