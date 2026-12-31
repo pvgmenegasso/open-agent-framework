@@ -157,21 +157,21 @@ class Maestro:
             }
         ]
 
-        response = await self._ollama.stream_response(
+        response: Message = await self._ollama.prompt_model(
             agent=agent,
             messages=messages
         )
         
         # Add the assistant message with tool calls to the conversation
-        messages.append(response.message)
+        messages.append(response)
 
-        if response.message.tool_calls:
+        if response.tool_calls:
             
             tools: dict[str, Callable[[str], str]] = {tool.__name__ : tool for tool in Tools.tool_list}
             logger.info(tools)
 
             # There may be multiple tool calls in the response
-            for tool in response.message.tool_calls:
+            for tool in response.tool_calls:
                 # Ensure the function is available, and then call it
                 
                 if function_to_call := tools[tool.function.name]:
